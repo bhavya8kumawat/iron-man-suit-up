@@ -57,7 +57,7 @@ def main():
     rng = np.random.default_rng(1567)
     scratch = rng.normal(0,1,(256,512)).astype(np.float32)
     grain = cv2.GaussianBlur(scratch,(3,39),sigmaX=.52,sigmaY=10)
-    grain = np.uint8(np.clip(61+grain*82,36,94))
+    grain = np.uint8(np.clip(44+grain*60,26,72))
     assert cv2.imwrite(str(LOOK/"Brushed.png"),grain)
 
 

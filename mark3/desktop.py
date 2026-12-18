@@ -2,7 +2,7 @@
 import argparse
 import json
 import sys
-from math import cos, exp, sin, radians
+from math import cos, exp, sin, radians, pi
 from pathlib import Path
 from time import monotonic
 
@@ -14,11 +14,14 @@ import simplepbr
 from direct.gui.DirectGui import DirectButton, DirectLabel
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import (
-    AmbientLight, CardMaker, DirectionalLight, Filename, Mat3, OrthographicLens,
-    PerspectiveLens, Quat, Texture, Vec3, loadPrcFileData,
+    AmbientLight, CardMaker, ColorBlendAttrib, DirectionalLight, Filename, Mat3,
+    OrthographicLens, PerspectiveLens, Quat, Texture, TransparencyAttrib, Vec3, loadPrcFileData,
 )
 
-from choreography import BIND, DIGITS, HAND_HEAD_DURATION, HAND_HEAD_PARTS, PARTS, PalmLatch, finger_name, locked, sample
+from choreography import (BIND, DIGITS, DURATION, HAND_HEAD_DURATION, HAND_HEAD_PARTS, PARTS,
+                          PalmLatch, finger_name, locked, sample)
+
+SUITS = {"full": (PARTS, DURATION), "hands": (HAND_HEAD_PARTS, HAND_HEAD_DURATION)}
 
 ROOT = Path(__file__).resolve().parent
 loadPrcFileData("", """
@@ -36,6 +39,19 @@ BUTTON = {
     "scale": .058, "text_fg": (.89,.94,1,1), "text_pos": (0,-.008),
     "frameColor": (.065,.10,.15,.94), "pad": (.25,.15), "relief": 1,
 }
+
+
+def glow_texture(size=128):
+    """Soft radial falloff used for the additive light halos."""
+    axis = (np.arange(size)+.5)/size*2-1
+    radius = np.hypot(*np.meshgrid(axis,axis))
+    alpha = np.clip(np.exp(-radius**2*5.5) + np.exp(-radius**2*40)*.9, 0, 1)
+    alpha[radius > 1] = 0
+    image = np.dstack([np.full_like(alpha,255)]*3 + [alpha*255]).astype(np.uint8)
+    texture = Texture("Light halo")
+    texture.setup2dTexture(size,size,Texture.TUnsignedByte,Texture.FRgba8)
+    texture.setRamImageAs(image.tobytes(),"RGBA")
+    return texture
 
 
 def orientation(matrix):
@@ -58,6 +74,10 @@ class MarkIII(ShowBase):
         self.latch = PalmLatch(settings["hold_seconds"])
         self.start = None
         self.has_started = False
+        self.suit = settings.get("suit","full") if settings.get("suit") in SUITS else "full"
+        self.fist_latch = PalmLatch(settings.get("fist_seconds",1.2))
+        self.repulsor = {"L": 0.0, "R": 0.0}
+        self.gestures = ()
         self.fits = {}
         self.last_frame = None
         self.image_aspect = 16 / 9
@@ -90,12 +110,15 @@ class MarkIII(ShowBase):
         self.bind = {name: node.getTransform(self.render) for name,node in self.fit_nodes.items()}
 
         studio = simplepbr.EnvMap.from_file_path(str(ROOT/"look"/"Studio.env"))
-        simplepbr.init(enable_shadows=False, exposure=.8, use_normal_maps=False, env_map=studio)
+        simplepbr.init(enable_shadows=False, exposure=.9, use_normal_maps=False, env_map=studio)
+        self.win.setClearColor((.004,.007,.013,1))
         self.make_lights()
+        self.make_glows()
         self.make_video()
         self.make_ui()
         self.accept("escape", self.userExit)
         self.accept("r", self.reset)
+        self.accept("f", self.toggle_suit)
         self.accept("mouse1", self.set_drag, [True])
         self.accept("mouse1-up", self.set_drag, [False])
         self.accept("wheel_up", self.zoom, [.90])
@@ -109,6 +132,60 @@ class MarkIII(ShowBase):
         if node.isEmpty():
             raise RuntimeError(f"GLB is missing assembly node {name}")
         return node
+
+    @property
+    def parts(self):
+        return SUITS[self.suit][0]
+
+    def duration(self):
+        return SUITS[self.suit][1]
+
+    def toggle_suit(self):
+        self.suit = "hands" if self.suit == "full" else "full"
+        if self.mode == "demo":
+            self.play_demo()
+        else:
+            self.reset()
+
+    def halo(self, parent, size, color):
+        card = CardMaker("Halo")
+        card.setFrame(-size,size,-size,size)
+        node = parent.attachNewNode(card.generate())
+        node.setTexture(self.glow)
+        node.setBillboardPointEye()
+        node.setLightOff(10)
+        node.setShaderOff(10)
+        node.setTransparency(TransparencyAttrib.MAlpha)
+        node.setAttrib(ColorBlendAttrib.make(ColorBlendAttrib.MAdd,
+                                             ColorBlendAttrib.OIncomingAlpha,
+                                             ColorBlendAttrib.OOne))
+        node.setDepthWrite(False)
+        node.setBin("fixed",40)
+        node.setColor(*color,1)
+        return node
+
+    def make_glows(self):
+        """Additive halos give the eye slits, arc reactor and palm repulsors a bloom."""
+        self.glow = glow_texture()
+        blue = (.45,.80,1)
+        self.eye_glow = self.halo(self.eyes,.06,blue)
+        self.eye_glow.setY(-.07)
+        self.reactor_glow = self.halo(self.reactor,.13,blue)
+        self.palm_glow = {}
+        for side in "LR":
+            lens = self.model.find(f"**/Inset palm lens.{side}")
+            if not lens.isEmpty():
+                self.palm_glow[side] = self.halo(lens,.05,blue)
+
+    def update_glows(self, now):
+        pulse = .85+.15*sin(now*2*pi*.9)
+        self.eye_glow.setColorScale(pulse,pulse,pulse,1)
+        self.reactor_glow.setColorScale(pulse,pulse,pulse,1)
+        for side,node in self.palm_glow.items():
+            charge = self.repulsor[side]
+            size = 1+charge*4.5+(charge >= 1)*.6*sin(now*2*pi*7)
+            node.setScale(max(.2,size))
+            node.setColorScale(*((.55+charge*1.8),)*3,1)
 
     def make_lights(self):
         self.room_light = None
@@ -215,20 +292,21 @@ class MarkIII(ShowBase):
         self.film = (width,height)
 
     def set_pose(self, time):
+        parts = self.parts
         for name,node in self.moves.items():
-            if name not in HAND_HEAD_PARTS:
+            if name not in parts:
                 node.hide()
                 continue
-            pos, angle, size = sample(name,time,HAND_HEAD_PARTS)
+            pos, angle, size = sample(name,time,parts)
             node.setPos(*pos)
             node.setScale(max(.015,size))
             node.show() if size > .001 else node.hide()
             node.setHpr(0,0 if name == "Faceplate" else angle,0)
         self.eyes.setScale(1)
-        self.eyes.show() if locked('Faceplate',time,HAND_HEAD_PARTS) else self.eyes.hide()
+        self.eyes.show() if locked('Faceplate',time,parts) else self.eyes.hide()
         self.reactor.setScale(1)
-        self.reactor.hide()
-        self.visor.setHpr(0,sample("Faceplate",time,HAND_HEAD_PARTS)[1],0)
+        self.reactor.show() if "Chest" in parts and locked("Chest",time,parts) else self.reactor.hide()
+        self.visor.setHpr(0,sample("Faceplate",time,parts)[1],0)
 
     def begin(self, time):
         self.start = time
@@ -239,6 +317,7 @@ class MarkIII(ShowBase):
         self.has_started = False
         # Keep the gesture latch, so a still-held palm cannot retrigger reset.
         self.set_pose(-1)
+        self.repulsor = {"L": 0.0, "R": 0.0}
         self.status["text"] = ("Demo reset  |  Play Demo to restart" if self.mode == "demo"
                                else "Hold one open palm to assemble")
 
@@ -261,7 +340,7 @@ class MarkIII(ShowBase):
             node.show()
         self.begin(monotonic())
         self.set_pose(0)
-        self.status["text"] = "Demo  |  Drag to orbit  |  Scroll to zoom"
+        self.status["text"] = "Demo  |  Drag to orbit  |  Scroll to zoom  |  F: full suit / hands"
 
     def enable_camera(self):
         if self.worker is not None and not self.worker.error:
@@ -281,6 +360,7 @@ class MarkIII(ShowBase):
             node.hide()
         self.resize_live()
         self.latch = PalmLatch(self.settings["hold_seconds"])
+        self.fist_latch = PalmLatch(self.settings.get("fist_seconds",1.2))
         self.reset()
         self.worker = CameraWorker(self.settings["camera_index"],self.settings)
         self.status["text"] = "Opening local camera..."
@@ -368,7 +448,7 @@ class MarkIII(ShowBase):
         if data is not None and (data.captured_at is None or now-data.captured_at < .65):
             height,width = data.image.shape[:2]
             self.match_camera_lighting(data.image)
-            self.camera_info["text"] = f"Camera {width} ? {height}"
+            self.camera_info["text"] = f"Camera {width} x {height}"
             if (width,height) != (self.video_texture.getXSize(),self.video_texture.getYSize()):
                 self.video_texture.setup2dTexture(width,height,Texture.TUnsignedByte,Texture.FRgb8)
                 self.image_aspect = width/height
@@ -383,6 +463,8 @@ class MarkIII(ShowBase):
             self.last_frame = now
             if self.latch.update(data.opened,now) and not self.has_started:
                 self.begin(now)
+            self.gestures = data.gestures
+            self.live_gestures(now)
             if not self.has_started:
                 if data.opened:
                     self.status["text"] = "Keep your palm open..."
@@ -397,17 +479,56 @@ class MarkIII(ShowBase):
             if fit is None or now-fit[3] > self.settings["tracking_timeout"]:
                 node.hide()
 
+    def suit_locked(self, now):
+        return self.start is not None and now-self.start >= self.duration()
+
+    def live_gestures(self, now):
+        """After the suit locks: open palm charges a repulsor, a held fist removes the suit."""
+        charging = set()
+        fist = False
+        if self.suit_locked(now):
+            for state, x, _ in self.gestures:
+                if state == "fist":
+                    fist = True
+                if state != "open":
+                    continue
+                # Match the palm to the nearest tracked glove on screen.
+                screen_x = (.5-x)*self.film[0]
+                sides = [(abs(self.fits[f"wrist_{s}"][0][0]-screen_x),s) for s in "LR"
+                         if f"wrist_{s}" in self.fits and now-self.fits[f"wrist_{s}"][3] < .3]
+                if sides:
+                    charging.add(min(sides)[1])
+        if self.fist_latch.update(fist,now):
+            self.reset()
+            self.status["text"] = "Suit removed  |  Hold an open palm to suit up again"
+        for side in "LR":
+            target = 1.0 if side in charging else 0.0
+            rate = 2.6 if target else 4.0
+            self.repulsor[side] += (target-self.repulsor[side])*min(1,rate*(1/30))
+
+    def demo_repulsors(self, now):
+        """In demo mode the gloves fire a short repulsor pulse every few seconds."""
+        if not self.suit_locked(now):
+            self.repulsor = {"L": 0.0, "R": 0.0}
+            return
+        phase = (now-self.start-self.duration()) % 4.0
+        level = min(1,phase/1.0) if phase < 1.6 else max(0,1-(phase-1.6)/.4)
+        self.repulsor = {"L": level, "R": level}
+
     def tick(self, task):
         now = monotonic()
         if self.mode == "live":
             self.update_live(now)
         else:
             self.orbit()
+            self.demo_repulsors(now)
         if self.start is not None:
-            t = min(HAND_HEAD_DURATION,now-self.start)
+            t = min(self.duration(),now-self.start)
             self.set_pose(t)
             if self.mode == "live" and self.worker is not None and not self.worker.error:
-                self.status["text"] = "Suit locked" if t == HAND_HEAD_DURATION else "Assembling armor"
+                self.status["text"] = ("Suit locked  |  Open palm: repulsor  |  Hold a fist: remove suit"
+                                       if t == self.duration() else "Assembling armor")
+        self.update_glows(now)
         return task.cont
 
     def destroy(self):

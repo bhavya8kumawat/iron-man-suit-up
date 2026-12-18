@@ -28,12 +28,12 @@ def material(name, color, metal, rough, emission=0):
     return mat
 
 
-red = material("Burgundy anodized alloy", (.245, .013, .027), .83, .25)
-dark_red = material("Crimson panel recess", (.13, .008, .015), .69, .29)
-gold = material("Warm brushed gold", (.83, .44, .13), .94, .26)
-steel = material("Machined titanium", (.24, .27, .30), .78, .3)
+red = material("Candy hot-rod red alloy", (.36, .010, .016), .92, .18)
+dark_red = material("Crimson panel recess", (.10, .005, .009), .80, .30)
+gold = material("Polished titanium-gold alloy", (.86, .50, .14), 1.0, .19)
+steel = material("Machined titanium", (.33, .35, .38), .95, .24)
 joint = material("Charcoal joint elastomer", (.034, .038, .048), .16, .43)
-light = material("Reactor and eye emission", (.28, .76, 1), .13, .22, 3.7)
+light = material("Reactor and eye emission", (.55, .90, 1), .0, .2, 7.5)
 # The green channel carries linear roughness through the glTF exporter.
 grain = bpy.data.images.load(str(ROOT/"look"/"Brushed.png"))
 grain.colorspace_settings.name = "Non-Color"
@@ -59,7 +59,7 @@ def empty(name, parent=None, location=(0, 0, 0)):
     return obj
 
 
-def shell(name, parent, rings, mat, arc=360, center=0, segments=16,
+def shell(name, parent, rings, mat, arc=360, center=0, segments=32,
           thickness=.006, bevel=.005, offset=(0, 0, 0)):
     """Loft elliptical rings and give the shell physical thickness."""
     full = arc == 360
@@ -101,7 +101,7 @@ def shell(name, parent, rings, mat, arc=360, center=0, segments=16,
 
 
 def ellipsoid(name, parent, at, radii, mat):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=18)
     obj = bpy.context.object
     obj.name = name
     obj.parent = parent
@@ -146,7 +146,7 @@ def disc(name, parent, at, radius, depth, mat):
 
 def tube(name, parent, start, end, radius, mat):
     delta = Vector(end) - Vector(start)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=radius, depth=delta.length)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=radius, depth=delta.length)
     obj = bpy.context.object
     obj.name = name
     obj.parent = parent

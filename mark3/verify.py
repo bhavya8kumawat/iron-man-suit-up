@@ -8,10 +8,12 @@ from types import SimpleNamespace
 import numpy as np
 from panda3d.core import Filename
 from choreography import BIND, DIGITS, finger_name, HAND_HEAD_DURATION as DURATION, HAND_HEAD_PARTS as PARTS, PalmLatch, locked, sample
-from tracking import fit_fingers, palm_open
+from tracking import fist_closed, fit_fingers, hand_gesture, palm_open
 
 
 def run(app, root):
+    # The hands-and-head checks below run first, then the full suit is checked.
+    app.suit = "hands"
     assert len(app.moves) == 22 and len(app.fit_nodes) == len(BIND)
     # Check the delivered GLB itself, independent of runtime choreography.
     raw = (root/"MarkIII.glb").read_bytes()
@@ -52,7 +54,13 @@ def run(app, root):
     assert not app.latch.update(True,1.5)
     assert not app.latch.update(False,1.6)
     assert not app.latch.update(True,1.7)
-    assert app.latch.update(True,2.21)
+    assert not app.latch.update(False,1.8)
+    assert not app.latch.update(False,2.0)
+    assert not app.latch.update(True,2.1)
+    assert app.latch.update(True,2.61)
+    # A short tracking drop-out during the hold does not restart the timer.
+    latch = PalmLatch(.5)
+    assert [latch.update(o,t) for o,t in ((True,0),(False,.1),(True,.2),(True,.51))] == [False,False,False,True]
     hand = [SimpleNamespace(x=.5,y=.8,z=0) for _ in range(21)]
     for indices,x in zip(((5,6,7,8),(9,10,11,12),(13,14,15,16),(17,18,19,20)),
                          (.55,.51,.47,.43)):
@@ -60,8 +68,16 @@ def run(app, root):
             hand[i] = SimpleNamespace(x=x,y=y,z=0)
     hand[4] = SimpleNamespace(x=.65,y=.63,z=0)
     assert palm_open(SimpleNamespace(landmark=hand),1.0)
+    assert hand_gesture(SimpleNamespace(landmark=hand),1.0,{})[0] == "open"
+    hand[20] = SimpleNamespace(x=.43,y=.50,z=0)
+    assert palm_open(SimpleNamespace(landmark=hand),1.0)
     hand[8] = SimpleNamespace(x=.55,y=.60,z=0)
     assert not palm_open(SimpleNamespace(landmark=hand),1.0)
+    # Fold every fingertip back below its middle joint to make a fist.
+    for tip,x in ((8,.55),(12,.51),(16,.47),(20,.43)):
+        hand[tip] = SimpleNamespace(x=x,y=.66,z=0)
+    assert fist_closed(SimpleNamespace(landmark=hand),1.0)
+    assert hand_gesture(SimpleNamespace(landmark=hand),1.0,{})[0] == "fist"
 
     # Exercise every digit against simulated straight and flexed landmarks.
     finger_points = [np.zeros(3) for _ in range(21)]
@@ -95,6 +111,18 @@ def run(app, root):
     app.update_live(31)
     app.worker = None
     assert app.fit_nodes["head"].isHidden()
-    print("Passed: GLB geometry/animation, full native assembly, reset, simulated palm and rearm, articulated digits, fitted anchor attachment and tracking loss.")
+    # Full suit: every part attaches, locks, and the arc reactor lights up.
+    app.worker = None
+    app.suit = "full"
+    for node in app.fit_nodes.values():
+        node.show()
+    from choreography import DURATION as FULL, PARTS as FULL_PARTS
+    for time in np.linspace(0,FULL,120):
+        app.set_pose(time)
+    for name in FULL_PARTS:
+        assert not app.moves[name].isHidden() and app.moves[name].getPos().length() < 1e-5
+    assert not app.reactor.isHidden() and not app.eyes.isHidden()
+    assert set(app.palm_glow) == {"L","R"}
+    print("Passed: GLB geometry/animation, hands-and-head and full-suit assembly, reset, simulated palm, fist and rearm, articulated digits, fitted anchor attachment and tracking loss.")
 
 

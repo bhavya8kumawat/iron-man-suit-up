@@ -25,19 +25,56 @@ def basis(right, up):
     return None if y is None else np.array([x, y, np.cross(x, y)])
 
 
-def palm_open(hand, aspect, extension=.72, thumb_spread=.51):
-    """Use wrist distance and joint angles for fingers; require thumb spread."""
-    points = np.array([(p.x * aspect, p.y, p.z * aspect) for p in hand.landmark])
+FINGERS = ((5,6,8),(9,10,12),(13,14,16),(17,18,20))
+
+
+def hand_points(hand, aspect):
+    return np.array([(p.x * aspect, p.y, p.z * aspect) for p in hand.landmark])
+
+
+def finger_extended(points, mcp, pip, tip, extension):
     wrist = points[0]
+    a, b = unit(points[pip]-points[mcp]), unit(points[tip]-points[pip])
+    return (a is not None and b is not None and np.dot(a,b) >= extension
+            and np.linalg.norm(points[tip]-wrist) >= np.linalg.norm(points[pip]-wrist)*1.13)
+
+
+def palm_open(hand, aspect, extension=.72, thumb_spread=.51):
+    """Use wrist distance and joint angles for fingers; require thumb spread.
+
+    Index and middle must be straight. One of ring or pinky may read as bent,
+    because MediaPipe often loses those two when the hand is tilted."""
+    points = hand_points(hand, aspect)
     width = np.linalg.norm(points[5] - points[17])
     if width < .01:
         return False
-    for mcp, pip, tip in ((5,6,8),(9,10,12),(13,14,16),(17,18,20)):
-        a, b = unit(points[pip]-points[mcp]), unit(points[tip]-points[pip])
-        if (a is None or b is None or np.dot(a,b) < extension
-                or np.linalg.norm(points[tip]-wrist) < np.linalg.norm(points[pip]-wrist)*1.13):
-            return False
+    straight = [finger_extended(points, *finger, extension) for finger in FINGERS]
+    if not (straight[0] and straight[1] and sum(straight) >= 3):
+        return False
     return np.linalg.norm(points[4] - points[5]) > width * thumb_spread
+
+
+def fist_closed(hand, aspect):
+    """All four fingertips are folded back towards the wrist."""
+    points = hand_points(hand, aspect)
+    wrist = points[0]
+    if np.linalg.norm(points[5] - points[17]) < .01:
+        return False
+    return all(np.linalg.norm(points[tip]-wrist) < np.linalg.norm(points[pip]-wrist)*1.02
+               for _, pip, tip in FINGERS)
+
+
+def hand_gesture(hand, aspect, settings):
+    """Return (state, x, y): state is open, fist or other; x, y is the palm centre."""
+    if palm_open(hand, aspect, settings.get("finger_extension",.72),
+                 settings.get("thumb_spread",.51)):
+        state = "open"
+    elif fist_closed(hand, aspect):
+        state = "fist"
+    else:
+        state = "other"
+    centre = [hand.landmark[i] for i in (0,5,17)]
+    return state, sum(p.x for p in centre)/3, sum(p.y for p in centre)/3
 
 
 def matches_wrist(hand, pose, aspect):
@@ -91,6 +128,7 @@ class TrackingFrame:
     hands: tuple = ()
     captured_at: float | None = None
     hand_sides: tuple = ()
+    gestures: tuple = ()
 
 
 class CameraWorker:
@@ -148,7 +186,7 @@ class CameraWorker:
             max_width = self.settings.get("inference_width", 640)
             with api.pose.Pose(model_complexity=1, min_detection_confidence=detect,
                                min_tracking_confidence=tracking) as body, api.hands.Hands(
-                max_num_hands=2, model_complexity=0, min_detection_confidence=detect,
+                max_num_hands=2, model_complexity=int(self.settings.get("hand_model_complexity",1)), min_detection_confidence=detect,
                 min_tracking_confidence=tracking,
             ) as hands, api.face_mesh.FaceMesh(max_num_faces=1, min_detection_confidence=detect,
                                                min_tracking_confidence=tracking) as mesh:
@@ -175,16 +213,18 @@ class CameraWorker:
                     hand_result = hands.process(rgb)
                     hand = hand_result.multi_hand_landmarks or ()
                     face = mesh.process(rgb).multi_face_landmarks
-                    opened = any(palm_open(item,width/height,
-                                           self.settings.get("finger_extension",.72),
-                                           self.settings.get("thumb_spread",.51))
+                    gestures = tuple(hand_gesture(item,width/height,self.settings) for item in hand)
+                    # A palm only counts when it belongs to the tracked person,
+                    # which filters out hands of people in the background.
+                    opened = any(gesture[0] == "open"
                                  and (face or matches_wrist(item,pose.pose_landmarks,width/height))
-                                 for item in hand)
+                                 for item,gesture in zip(hand,gestures))
                     result = TrackingFrame(preview_image(bgr,self.settings), pose.pose_landmarks,
                                            pose.pose_world_landmarks, face[0] if face else None,
                                            opened,tuple(hand),stamp,
                                            tuple(item.classification[0].label[0]
-                                                 for item in hand_result.multi_handedness or ()))
+                                                 for item in hand_result.multi_handedness or ()),
+                                           gestures)
                     bgr = None
                     try:
                         self.latest.put_nowait(result)

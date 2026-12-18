@@ -1,6 +1,6 @@
 # Iron Man Mark III Suit-Up (webcam)
 
-A Windows desktop app that assembles a 3D Iron Man Mark III armor on your hands and head, live from your webcam. Show an open palm to the camera and the gloves, gauntlets and helmet fly in and lock onto you, following your hand and head movements.
+A Windows desktop app that assembles a 3D Iron Man Mark III armor on you, live from your webcam. Show an open palm to the camera and the suit flies in piece by piece and locks onto your body, following your movements. Once it locks, an open palm charges a glowing repulsor and a held fist takes the suit off.
 
 > Fan project for learning computer vision and 3D. Iron Man and the Mark III design belong to Marvel. The 3D model was built procedurally for this project; no external model is included.
 
@@ -11,8 +11,9 @@ A Windows desktop app that assembles a 3D Iron Man Mark III armor on your hands 
 ## How it works
 
 - **Tracking:** MediaPipe tracks your hand, fingers and face from the webcam, on your own computer.
-- **Trigger:** holding an open palm for about half a second starts the suit-up.
-- **Assembly:** a 5.28-second animation places each glove, gauntlet and helmet section, then keeps them attached to the tracked landmarks.
+- **Gestures:** an open palm held for half a second starts the suit-up. After it locks, an open palm fires the repulsor on that glove and a fist held for 1.2 seconds removes the suit. Short tracking drop-outs are ignored, so a flicker doesn't cancel a gesture.
+- **Assembly:** a 6.5-second animation places gloves, gauntlets, arms, shoulders, chest, legs, boots and helmet, then keeps each piece attached to the tracked body, hand and face landmarks. Press **F** to switch to a hands-and-helmet-only mode.
+- **Glow:** the arc reactor, eye slits and palm repulsors have a soft light bloom.
 - **3D rendering:** Panda3D renders the armor model (`MarkIII.glb`), which was modelled in Blender (`MarkIII.blend`).
 - **Demo mode:** without a camera, the suit-up plays on a 3D mannequin you can orbit and zoom.
 
@@ -52,7 +53,8 @@ iron-man-mark3/
 ## Limitations
 
 - Windows only (the build script and camera back ends are Windows-specific).
-- Covers hands, gauntlets and helmet in the live view; the full body suit is in the 3D model only.
+- Body parts only appear when that part of you is visible to the camera, so sitting at a desk shows the upper body only.
+- There is no person-segmentation mask, so armor is always drawn in front of you.
 - Fast movement or partly hidden hands can make the armor lag or detach until tracking recovers.
 
 ## Author

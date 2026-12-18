@@ -31,6 +31,7 @@ py -3.12 -m venv .venv
 - **Play Demo** restarts the sequence on the 3D mannequin. Drag to orbit and use the mouse wheel to zoom.
 - **Enable Camera** uses the default webcam. Windows needs camera access and **Let desktop apps access your camera** enabled under **Settings → Privacy & security → Camera**. Close other apps using the webcam.
 - Keep your face and hands in the mirrored preview. Keep your elbows visible for gauntlet tracking. Show one open palm to the webcam for about half a second. You can lower it once assembly begins.
+- After the suit locks, an **open palm** charges that glove's **repulsor** (it glows brighter and pulses), and holding a **fist** for 1.2 seconds removes the suit.
 - **Reset** or **R** clears the armor. After resetting, release the held palm before making a fresh gesture. **Esc** closes the app.
 - Camera capture and inference stay on-device. The camera switches off when you return to the mannequin demo.
 
@@ -57,6 +58,9 @@ Edit `settings.json` beside the executable or desktop source, then relaunch. You
 | `inference_width` | Maximum input width for landmark inference. Lower it to reduce CPU use. The mirrored preview uses the capture resolution. |
 | `finger_extension`, `thumb_spread` | Lower these thresholds slightly if a comfortably open palm is hard to register. |
 | `min_detection_confidence`, `min_tracking_confidence` | Adjust MediaPipe detector and tracker thresholds. |
+| `suit` | `full` assembles the whole suit (body parts appear only when that part of you is visible). `hands` assembles only gloves, gauntlets and helmet. Press **F** to switch while running. |
+| `fist_seconds` | How long to hold a fist, after the suit locks, to take the suit off. |
+| `hand_model_complexity` | `1` is the more accurate MediaPipe hand model. Use `0` on a slow computer. |
 | `hold_seconds` | Required open-palm hold. Lower for a faster trigger or increase to reduce accidental starts. |
 | `visibility` | Minimum MediaPipe body landmark confidence. Raise to hide uncertain armor sooner. |
 | `smoothing_seconds` | Increase to damp jitter. Lower to make the armor respond faster. |
@@ -64,7 +68,7 @@ Edit `settings.json` beside the executable or desktop source, then relaunch. You
 | `helmet_coverage` | Helmet-only size adjustment. Increase slightly if the edges of your head show. |
 | `armor_scale` | Overall fit multiplier around the anatomical anchors. Start at 1.0. |
 
-`tracking.py` maps mirrored image locations into the orthographic camera view, uses MediaPipe's estimated depth for orientation, and fits the limb axes independently. Webcam depth is inferred from a single RGB camera. Extreme turns, limb overlaps, and partial visibility can affect alignment. The compositor has no per-pixel person occlusion mask. Glove geometry follows a wrist attachment and uses the tracked palm orientation when a hand mesh matches that wrist. The flexible wrist cuff bridges glove and gauntlet at their shared wrist target. All five digits use MediaPipe landmarks to articulate three armor links per digit. Wrist and finger movement is processed on-device. A hidden hand or unavailable landmarks temporarily revert to the glove?s rest pose.
+`tracking.py` maps mirrored image locations into the orthographic camera view, uses MediaPipe's estimated depth for orientation, and fits the limb axes independently. Webcam depth is inferred from a single RGB camera. Extreme turns, limb overlaps, and partial visibility can affect alignment. The compositor has no per-pixel person occlusion mask. Glove geometry follows a wrist attachment and uses the tracked palm orientation when a hand mesh matches that wrist. The flexible wrist cuff bridges glove and gauntlet at their shared wrist target. All five digits use MediaPipe landmarks to articulate three armor links per digit. Wrist and finger movement is processed on-device. A hidden hand or unavailable landmarks temporarily revert to the glove's rest pose.
 
 ## Edit the model and animation
 

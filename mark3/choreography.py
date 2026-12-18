@@ -70,16 +70,27 @@ def locked(name, time, parts=PARTS):
     return time >= start + duration
 
 class PalmLatch:
-    def __init__(self, seconds=.5):
+    """Fire once after a gesture is held. Brief tracking drop-outs (shorter
+    than grace) do not restart the hold timer or re-arm the latch."""
+    def __init__(self, seconds=.5, grace=.15):
         self.seconds = seconds
+        self.grace = grace
         self.since = None
+        self.missed = None
         self.latched = False
 
     def update(self, opened, now):
         if not opened:
+            if self.since is not None:
+                if self.missed is None:
+                    self.missed = now
+                if now - self.missed < self.grace:
+                    return False
             self.since = None
+            self.missed = None
             self.latched = False
             return False
+        self.missed = None
         if self.since is None:
             self.since = now
         if not self.latched and now - self.since >= self.seconds:
