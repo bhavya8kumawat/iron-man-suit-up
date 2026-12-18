@@ -36,7 +36,7 @@ Controls, gesture tuning (`settings.json`), the offline self-check (`desktop.py 
 ## Folder structure
 
 ```text
-iron-man-mark3/
+iron-man-suit-up/
 └── mark3/
     ├── desktop.py          # Desktop app: window, camera, demo mode
     ├── tracking.py         # MediaPipe hand / face tracking and fitting
