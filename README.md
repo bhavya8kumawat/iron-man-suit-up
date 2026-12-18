@@ -30,7 +30,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe .\mark3\desktop.py
 ```
 
-Controls, gesture tuning (`settings.json`), the offline check (`verify.py`) and how to build the Windows `.exe` (`build_windows.ps1`) are explained in [mark3/README.md](mark3/README.md). The packaged `.exe` is not included in this repository because it is over 400 MB.
+Controls, gesture tuning (`settings.json`), the offline self-check (`desktop.py --verify`) and how to build the Windows `.exe` (`build_windows.ps1`) are explained in [mark3/README.md](mark3/README.md). The packaged `.exe` is not included in this repository because it is over 400 MB.
 
 ## Folder structure
 
@@ -42,7 +42,7 @@ iron-man-mark3/
     ├── choreography.py     # Suit-up timing and palm gesture
     ├── build_model.py      # Blender script that builds the 3D model
     ├── build_look.py       # Studio lighting / reflection map
-    ├── verify.py           # Offline checks (no camera needed)
+    ├── verify.py           # Offline checks, run with desktop.py --verify
     ├── settings.json       # Fit and gesture tuning
     ├── MarkIII.glb, .blend # 3D model
     ├── look/, inspection/  # Lighting files and preview renders
