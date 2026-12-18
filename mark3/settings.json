@@ -1,0 +1,20 @@
+{
+  "camera_index": 0,
+  "hold_seconds": 0.5,
+  "visibility": 0.58,
+  "smoothing_seconds": 0.075,
+  "tracking_timeout": 0.28,
+  "armor_scale": 1.0,
+  "camera_backend": "auto",
+  "camera_width": 1920,
+  "camera_height": 1080,
+  "inference_width": 640,
+  "min_detection_confidence": 0.55,
+  "min_tracking_confidence": 0.6,
+  "finger_extension": 0.72,
+  "thumb_spread": 0.51,
+  "helmet_coverage": 1.12,
+  "camera_mjpeg": true,
+  "preview_sharpen": 0.24,
+  "match_room_lighting": true
+}
